@@ -2,6 +2,8 @@
 
 Windows 下让 PS5 DualSense 通过蓝牙使用原生触觉和自适应扳机，不用插线。
 
+关键词：震动反馈、触觉反馈、原生3D震动反馈、PS5 手柄、DualSense、蓝牙无线、自适应扳机。
+
 程序开机自启、托盘常驻，自动连接已配对的手柄。底层基于开源的 [vDS](https://github.com/hurryman2212/vds) 虚拟有线 DualSense 方案。
 
 <p align="center">
