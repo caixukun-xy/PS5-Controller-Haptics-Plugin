@@ -1,0 +1,67 @@
+DS5Haptics 第三方组件与许可说明
+================================
+
+本项目的托盘程序（DS5Haptics.exe）及安装/卸载脚本源码采用 MIT 许可（见 LICENSE）。
+
+一、随安装包分发的第三方文件
+--------------------------------
+1. vDS 0.4.0-rc1（项目：https://github.com/hurryman2212/vds）
+   随包分发的文件：
+     - files/vdsd.exe.orig（官方原版 vdsd.exe，安装时由脚本打入 1 字节低延迟补丁）
+     - files/vdsctl.exe
+     - files/opus.dll
+   许可：MIT License
+
+   MIT License
+
+   Copyright (c) 2026 Jihong Min
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+
+2. Opus 编解码库（files/opus.dll，随 vDS 官方发布包分发）
+   项目：https://opus-codec.org/
+   版权：Xiph.Org、Skype Limited、Octasic、Jean-Marc Valin、Timothy B. Terriberry、
+         CSIRO、Gregory Maxwell、Mark Borgerding 等贡献者
+   许可：BSD 3-Clause（完整条款见 https://opus-codec.org/license/）
+
+二、安装时从官方 GitHub Release 下载的第三方驱动（不随包分发）
+--------------------------------------------------------------
+安装脚本（install.ps1）会从以下官方仓库的 Release 下载安装器，
+并校验 SHA-256（若 GitHub 提供）与 Authenticode 数字签名后再静默安装：
+
+1. USB/IP for Windows（usbip-win2）
+   项目：https://github.com/vadimgrn/usbip-win2
+   用途：提供虚拟 USB 总线，让 Windows 枚举出虚拟有线 DualSense。
+   许可与条款以该项目仓库为准。
+
+2. HidHide
+   项目：https://github.com/nefarius/HidHide
+   用途：隐藏物理蓝牙 DualSense 的 HID 接口，避免游戏识别到重复手柄。
+   许可与条款以该项目仓库为准。
+
+三、设计与编码参考（未包含其代码）
+----------------------------------
+- Microsoft GameInput - DualSenseHelper
+  https://github.com/microsoftconnect/GameInput
+  参考其自适应扳机 HID 输出报告（0x02）的 11 字节效果块编码。
+
+四、商标声明
+------------
+本项目与 Sony Interactive Entertainment 无关联。
+PlayStation、PS5、DualSense 为 Sony Interactive Entertainment Inc. 的商标。
