@@ -1,5 +1,5 @@
 ﻿# DS5Haptics 一键安装脚本
-# 作用：安装 USB/IP + HidHide 依赖 -> 部署 vDS 并打入低延迟补丁 -> 安装托盘程序并设置开机自启
+# 作用：安装 USB/IP + HidHide 依赖 -> 部署 vDS（优化版 vdsd）-> 安装托盘程序并设置开机自启
 #      -> 自动绑定已配对的蓝牙 DualSense -> 释放安装提示（需要时请用户手动重启）
 # 兼容 Windows PowerShell 5.1（Windows 10 1903+ / Windows 11 x64）
 
@@ -11,7 +11,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$script:Version = '8.0'
+$script:Version = '8.1'
 $script:LogPath = $null
 
 function Test-IsAdmin {
@@ -330,7 +330,7 @@ $exitCode = 0
 try {
     Write-Host ''
     Write-Host '  ============================================' -ForegroundColor Cyan
-    Write-Host '   DS5Haptics v8.0 一键安装' -ForegroundColor Cyan
+    Write-Host '   DS5Haptics v8.1 一键安装' -ForegroundColor Cyan
     Write-Host '   PS5 DualSense 蓝牙原生触觉（无需插线）' -ForegroundColor Cyan
     Write-Host '  ============================================' -ForegroundColor Cyan
     Write-Log ('安装包目录：' + $pkgDir)
@@ -338,7 +338,7 @@ try {
     if (-not [Environment]::Is64BitOperatingSystem) { throw '仅支持 64 位 Windows' }
     if ([Environment]::OSVersion.Version -lt [Version]'10.0.18362') { throw '需要 Windows 10 1903 或更高版本' }
 
-    $requiredFiles = @('DS5Haptics.exe', 'vdsd.exe.orig', 'vdsctl.exe', 'opus.dll')
+    $requiredFiles = @('DS5Haptics.exe', 'vdsd.exe', 'vdsctl.exe', 'opus.dll')
     foreach ($f in $requiredFiles) {
         if (-not (Test-Path -LiteralPath (Join-Path $filesDir $f) -PathType Leaf)) {
             throw ('安装包不完整：缺少 files\' + $f + '，请把压缩包完整解压后再运行')
@@ -382,41 +382,23 @@ try {
             Write-Log ('已复制 ' + $name)
         }
     }
-    if (-not (Test-Path -LiteralPath $vdsdExe -PathType Leaf)) {
-        Copy-Item -LiteralPath (Join-Path $filesDir 'vdsd.exe.orig') -Destination $vdsdExe -Force
-        Copy-Item -LiteralPath (Join-Path $filesDir 'vdsd.exe.orig') -Destination (Join-Path $vdsDir 'vdsd.exe.orig') -Force
-        Write-Log '已复制 vdsd.exe（vDS 0.4.0-rc1）'
+    # 部署优化版 vdsd（预缓冲 8 块 + 短缺口保持，覆盖旧版/原版）
+    $svcBeforeCopy = Get-Service -Name 'vdsd' -ErrorAction SilentlyContinue
+    if ($svcBeforeCopy -and $svcBeforeCopy.Status -ne 'Stopped') {
+        try {
+            Stop-Service -Name 'vdsd' -Force -ErrorAction SilentlyContinue
+            $svcBeforeCopy.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(15))
+        } catch { }
     }
-
-    # 低延迟补丁：把 vdsd.exe 里预缓冲块数 24(0x18) 改为 8(0x08)
-    $patchOffset = 0x9C21
-    try {
-        $bytes = [System.IO.File]::ReadAllBytes($vdsdExe)
-        if ($bytes.Length -le ($patchOffset + 8)) {
-            Write-Log 'vdsd.exe 文件长度异常，跳过低延迟补丁' 'WARN'
-        } elseif ($bytes[0x9C1E] -ne 0x49 -or $bytes[0x9C1F] -ne 0x83 -or $bytes[0x9C20] -ne 0xF8) {
-            Write-Log '检测到不同版本的 vdsd.exe，跳过低延迟补丁（原生触觉仍可用，仅延迟略高）' 'WARN'
-        } elseif ($bytes[$patchOffset] -eq 0x08) {
-            Write-Log '低延迟补丁已生效（预缓冲 8 块，首包约 65~79ms）'
-        } elseif ($bytes[$patchOffset] -eq 0x18) {
-            $origBak = Join-Path $vdsDir 'vdsd.exe.orig'
-            if (-not (Test-Path -LiteralPath $origBak -PathType Leaf)) {
-                Copy-Item -LiteralPath $vdsdExe -Destination $origBak -Force
-            }
-            $svcNow = Get-Service -Name 'vdsd' -ErrorAction SilentlyContinue
-            if ($svcNow -and $svcNow.Status -ne 'Stopped') {
-                Stop-Service -Name 'vdsd' -Force -ErrorAction Stop
-                (Get-Service -Name 'vdsd').WaitForStatus('Stopped', [TimeSpan]::FromSeconds(15))
-            }
-            $bytes[$patchOffset] = 0x08
-            [System.IO.File]::WriteAllBytes($vdsdExe, $bytes)
-            Write-Log '已打上低延迟补丁（预缓冲 24 → 8 块，首包约省 175ms）'
-        } else {
-            Write-Log ('vdsd.exe 补丁位置字节未知（0x' + $bytes[$patchOffset].ToString('X2') + '），跳过低延迟补丁') 'WARN'
+    Copy-Item -LiteralPath (Join-Path $filesDir 'vdsd.exe') -Destination $vdsdExe -Force
+    $origPkg = Join-Path $filesDir 'vdsd.exe.orig'
+    if (Test-Path -LiteralPath $origPkg -PathType Leaf) {
+        $origBak = Join-Path $vdsDir 'vdsd.exe.orig'
+        if (-not (Test-Path -LiteralPath $origBak -PathType Leaf)) {
+            Copy-Item -LiteralPath $origPkg -Destination $origBak -Force
         }
-    } catch {
-        Write-Log ('低延迟补丁处理失败（不影响继续安装）：' + $_.Exception.Message) 'WARN'
     }
+    Write-Log '已部署优化版 vdsd.exe（8 块预缓冲约 85ms + 短缺口保持，减少原生触觉断断续续）'
 
     # 写入安装路径注册表（托盘程序按此查找 vdsctl）
     New-Item -Path 'HKLM:\Software\vDS\Setup' -Force | Out-Null

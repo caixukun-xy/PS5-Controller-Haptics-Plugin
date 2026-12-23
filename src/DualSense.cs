@@ -12,6 +12,7 @@ namespace DS5Haptics
         public ushort VendorId;
         public ushort ProductId;
         public bool IsBluetooth;
+        public bool IsVirtual;
         public bool IsEdge;
         public int InputReportLen;
         public int OutputReportLen;
@@ -106,6 +107,7 @@ namespace DS5Haptics
                 // USB 输入报告 64 字节；蓝牙 78 字节（路径里也带蓝牙 HID 服务的 UUID）
                 dev.IsBluetooth = caps.InputReportByteLength == 78 ||
                     path.IndexOf("00001124-0000-1000-8000-00805f9b34fb", StringComparison.OrdinalIgnoreCase) >= 0;
+                dev.IsVirtual = !dev.IsBluetooth && IsVirtualVdsDevice(path);
                 return dev;
             }
             finally
@@ -114,12 +116,61 @@ namespace DS5Haptics
             }
         }
 
+        private static bool IsVirtualVdsDevice(string hidPath)
+        {
+            // vDS 虚拟 USB 设备的父链最终挂在 USBIP 虚拟主控制器（ROOT\USB\...）下；
+            // 真实插线的 DualSense 父链会走到 PCI/ACPI 的真实 USB 主控制器。
+            try
+            {
+                string s = hidPath ?? "";
+                if (s.StartsWith(@"\\?\", StringComparison.Ordinal)) s = s.Substring(4);
+                int cut = s.LastIndexOf("#{", StringComparison.Ordinal);
+                if (cut >= 0) s = s.Substring(0, cut);
+                string instanceId = s.Replace('#', '\\');
+                uint devInst;
+                if (Native.CM_Locate_DevNodeW(out devInst, instanceId, 0) != 0) return false;
+                var sb = new System.Text.StringBuilder(512);
+                for (int depth = 0; depth < 10; depth++)
+                {
+                    sb.Length = 0;
+                    if (Native.CM_Get_Device_IDW(devInst, sb, (uint)sb.Capacity, 0) == 0)
+                    {
+                        string id = sb.ToString();
+                        if (id.StartsWith(@"ROOT\USB\", StringComparison.OrdinalIgnoreCase)) return true;
+                    }
+                    uint parent;
+                    if (Native.CM_Get_Parent(out parent, devInst, 0) != 0) break;
+                    devInst = parent;
+                }
+            }
+            catch { }
+            return false;
+        }
+
         /// <summary>取当前可见的 USB（含 vDS 虚拟 USB）DualSense。</summary>
         public static DsDevice FindUsb()
         {
             List<DsDevice> all = Enumerate();
             for (int i = 0; i < all.Count; i++)
                 if (!all[i].IsBluetooth) return all[i];
+            return null;
+        }
+
+        /// <summary>取 vDS 创建的虚拟 USB DualSense（蓝牙模式）。</summary>
+        public static DsDevice FindVirtualUsb()
+        {
+            List<DsDevice> all = Enumerate();
+            for (int i = 0; i < all.Count; i++)
+                if (!all[i].IsBluetooth && all[i].IsVirtual) return all[i];
+            return null;
+        }
+
+        /// <summary>取真实 USB 插线的 DualSense（有线模式）。</summary>
+        public static DsDevice FindWiredUsb()
+        {
+            List<DsDevice> all = Enumerate();
+            for (int i = 0; i < all.Count; i++)
+                if (!all[i].IsBluetooth && !all[i].IsVirtual) return all[i];
             return null;
         }
 

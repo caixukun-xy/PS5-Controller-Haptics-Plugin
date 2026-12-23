@@ -205,7 +205,7 @@ namespace DS5Haptics
             List<DsDevice> hid = DualSense.Enumerate();
             Log.Info("可见 DualSense HID 数量: " + hid.Count);
             for (int i = 0; i < hid.Count; i++)
-                Log.Info("  [" + i + "] bt=" + hid[i].IsBluetooth + " edge=" + hid[i].IsEdge +
+                Log.Info("  [" + i + "] bt=" + hid[i].IsBluetooth + " vds=" + hid[i].IsVirtual + " edge=" + hid[i].IsEdge +
                     " in=" + hid[i].InputReportLen + " out=" + hid[i].OutputReportLen + " " + hid[i].Path);
 
             int seen;

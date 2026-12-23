@@ -78,6 +78,16 @@ namespace DS5Haptics
         [DllImport("setupapi.dll", SetLastError = true)]
         public static extern bool SetupDiDestroyDeviceInfoList(IntPtr DeviceInfoSet);
 
+        // ---------- cfgmgr32 ----------
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+        public static extern int CM_Locate_DevNodeW(out uint pdnDevInst, string pDeviceID, uint ulFlags);
+
+        [DllImport("cfgmgr32.dll")]
+        public static extern int CM_Get_Parent(out uint pdnDevInst, uint dnDevInst, uint ulFlags);
+
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+        public static extern int CM_Get_Device_IDW(uint dnDevInst, System.Text.StringBuilder Buffer, uint BufferLen, uint ulFlags);
+
         // ---------- hid ----------
         [StructLayout(LayoutKind.Sequential)]
         public struct HIDD_ATTRIBUTES

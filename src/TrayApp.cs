@@ -20,6 +20,7 @@ namespace DS5Haptics
         private readonly Icon iconGray, iconBlue, iconGreen, iconOrange;
 
         private ToolStripMenuItem miStatus;
+        private ToolStripMenuItem miConnection;
         private ToolStripMenuItem miBattery;
         private ToolStripMenuItem miRetry;
         private ToolStripMenuItem miTest;
@@ -93,6 +94,9 @@ namespace DS5Haptics
             miBattery = new ToolStripMenuItem("电量：手柄未连接");
             miBattery.Enabled = false;
             menu.Items.Add(miBattery);
+            miConnection = new ToolStripMenuItem("连接模式：检测中…");
+            miConnection.Enabled = false;
+            menu.Items.Add(miConnection);
             menu.Items.Add(new ToolStripSeparator());
 
             miRetry = new ToolStripMenuItem("重新检测连接");
@@ -256,8 +260,8 @@ namespace DS5Haptics
             busyRefreshing = true;
             try
             {
-                string key; Icon icon; string status; string tip; string batteryText;
-                ComputeState(out key, out icon, out status, out tip, out batteryText);
+                string key; Icon icon; string status; string tip; string batteryText; string connectionText;
+                ComputeState(out key, out icon, out status, out tip, out batteryText, out connectionText);
 
                 // 只在值真的变了才改控件：改文字/图标会让整条主菜单重新布局，
                 // 已弹出的子菜单跟着被挪位重画（就是之前连接手柄后子菜单定时闪一下的原因）。
@@ -268,6 +272,7 @@ namespace DS5Haptics
                 if (!ReferenceEquals(miStatus.Image, dot)) miStatus.Image = dot;
                 if (miStatus.Text != status) miStatus.Text = status;
                 if (miBattery.Text != batteryText) miBattery.Text = batteryText;
+                if (miConnection.Text != connectionText) miConnection.Text = connectionText;
                 if (miBattery.Text != lastBatteryText)
                 {
                     lastBatteryText = miBattery.Text;
@@ -276,13 +281,16 @@ namespace DS5Haptics
 
                 if (key != lastKey)
                 {
-                    Log.Info("状态 -> [" + key + "] " + status);
-                    if (key == "ready" && lastKey.Length > 0)
+                    Log.Info("状态 -> [" + key + "] " + status + " · " + connectionText);
+                    if ((key == "ready" || key == "ready_wired") && lastKey.Length > 0)
                     {
-                        if (Config.Current.HapticMode == HapticModes.Adaptive)
-                            Balloon("适配震动已就绪", "手柄已连上，适配模式已开启：游戏声音会转成震动。", ToolTipIcon.Info, false);
+                        bool adaptive = Config.Current.HapticMode == HapticModes.Adaptive;
+                        if (key == "ready_wired")
+                            Balloon("有线模式已就绪", "手柄已通过 USB 有线连接，原生触觉直接可用。双击图标可自检。", ToolTipIcon.Info, false);
+                        else if (adaptive)
+                            Balloon("适配震动已就绪", "手柄已通过蓝牙连上，适配模式已开启：游戏声音会转成震动。", ToolTipIcon.Info, false);
                         else
-                            Balloon("原生触觉已就绪", "手柄已连上，进游戏直接玩。双击图标可自检。", ToolTipIcon.Info, false);
+                            Balloon("蓝牙模式已就绪", "手柄已通过蓝牙连上，进游戏直接玩。双击图标可自检。", ToolTipIcon.Info, false);
                     }
                     lastKey = key;
                 }
@@ -297,10 +305,49 @@ namespace DS5Haptics
             }
         }
 
-        private void ComputeState(out string key, out Icon icon, out string status, out string tip, out string batteryText)
+        private void ComputeState(out string key, out Icon icon, out string status, out string tip, out string batteryText, out string connectionText)
         {
             key = "unknown"; icon = iconGray; status = "启动中"; tip = "原生触觉 · 启动中";
             batteryText = "电量：手柄未连接";
+            connectionText = "连接模式：未连接";
+
+            var hidAll = DualSense.Enumerate();
+            DsDevice wired = null;
+            DsDevice virtualUsb = null;
+            for (int i = 0; i < hidAll.Count; i++)
+            {
+                DsDevice d = hidAll[i];
+                if (d.IsBluetooth) continue;
+                if (d.IsVirtual)
+                {
+                    if (virtualUsb == null) virtualUsb = d;
+                }
+                else if (wired == null) wired = d;
+            }
+
+            bool adaptive = Config.Current.HapticMode == HapticModes.Adaptive;
+            string word = adaptive ? "适配震动" : "原生触觉";
+
+            // 真实 USB 有线优先：不依赖 vDS，插线也能直接原生触觉
+            if (wired != null)
+            {
+                key = "ready_wired"; icon = iconGreen;
+                status = word;
+                connectionText = "连接模式：有线";
+                int cap = battery.Capacity;
+                string sw = battery.StatusWord();
+                if (cap >= 0)
+                {
+                    batteryText = "电量：" + cap + "%" + (sw.Length > 0 ? "（" + sw + "）" : "");
+                    tip = word + " · 有线 " + cap + "%" + (sw.Length > 0 ? " " + sw : "");
+                }
+                else
+                {
+                    batteryText = "电量：读取中…";
+                    tip = word + " · 有线";
+                }
+                return;
+            }
 
             if (!Vds.IsInstalled)
             {
@@ -326,25 +373,23 @@ namespace DS5Haptics
                 return;
             }
 
-            // 服务在跑：先看虚拟 USB 手柄是否已经出现（出现 = 完全就绪）
-            DsDevice usb = DualSense.FindUsb();
-            if (usb != null)
+            // 服务在跑：看 vDS 虚拟 USB 手柄是否已经出现（出现 = 蓝牙模式完全就绪）
+            if (virtualUsb != null)
             {
                 int cap = battery.Capacity;
                 string sw = battery.StatusWord();
                 key = "ready"; icon = iconGreen;
-                bool adaptive = Config.Current.HapticMode == HapticModes.Adaptive;
-                string word = adaptive ? "适配震动" : "原生触觉";
                 status = word;
+                connectionText = "连接模式：蓝牙";
                 if (cap >= 0)
                 {
                     batteryText = "电量：" + cap + "%" + (sw.Length > 0 ? "（" + sw + "）" : "");
-                    tip = word + " " + cap + "%" + (sw.Length > 0 ? " " + sw : "");
+                    tip = word + " · 蓝牙 " + cap + "%" + (sw.Length > 0 ? " " + sw : "");
                 }
                 else
                 {
                     batteryText = "电量：读取中…";
-                    tip = word;
+                    tip = word + " · 蓝牙";
                 }
                 return;
             }
@@ -394,6 +439,7 @@ namespace DS5Haptics
             {
                 key = "connecting"; icon = iconBlue;
                 status = "连接中…";
+                connectionText = "连接模式：蓝牙";
                 tip = "原生触觉 · 连接中";
             }
             else
