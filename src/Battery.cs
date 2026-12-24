@@ -48,7 +48,7 @@ namespace DS5Haptics
             if (st == 0x2) return 100;                       // 已充满
             if (st == 0xA || st == 0xB || st == 0xF) return -1; // 异常/未充电，不给百分比
             if (level > 10) return -1;
-            int cap = level * 10 + 5;                        // 每档 10%，取档位中点（与 Linux 官方驱动一致）
+            int cap = level * 10;                            // 每档 10%，显示整十数（10、20 … 100）
             return cap > 100 ? 100 : cap;
         }
 

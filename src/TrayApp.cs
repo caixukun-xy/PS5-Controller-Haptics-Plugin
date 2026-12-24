@@ -17,7 +17,8 @@ namespace DS5Haptics
         private readonly NotifyIcon notify;
         private readonly ContextMenuStrip menu;
         private readonly System.Windows.Forms.Timer uiTimer;
-        private readonly Icon iconGray, iconBlue, iconGreen, iconOrange;
+        private Icon trayIcon;
+        private string trayIconKey = "";
 
         private ToolStripMenuItem miStatus;
         private ToolStripMenuItem miConnection;
@@ -45,6 +46,7 @@ namespace DS5Haptics
         private Bitmap dotGray, dotBlue, dotGreen, dotOrange;
         private readonly BatteryMonitor battery = new BatteryMonitor();
         private readonly LightKeeper light;
+        private readonly DeviceNotifyForm deviceNotify;
         private readonly object adaptiveGate = new object();
         private AdaptiveHaptic adaptive;
 
@@ -67,15 +69,10 @@ namespace DS5Haptics
 
         public TrayApp()
         {
-            iconGray = MakeIcon(Color.FromArgb(120, 128, 140));
-            iconBlue = MakeIcon(Color.FromArgb(60, 140, 255));
-            iconGreen = MakeIcon(Color.FromArgb(40, 210, 120));
-            iconOrange = MakeIcon(Color.FromArgb(255, 150, 40));
-
-            dotGray = MakeDot(Color.FromArgb(120, 128, 140));
-            dotBlue = MakeDot(Color.FromArgb(60, 140, 255));
-            dotGreen = MakeDot(Color.FromArgb(40, 210, 120));
-            dotOrange = MakeDot(Color.FromArgb(255, 150, 40));
+            dotGray = MakeDot(ToneColor("gray", false));
+            dotBlue = MakeDot(ToneColor("blue", false));
+            dotGreen = MakeDot(ToneColor("green", false));
+            dotOrange = MakeDot(ToneColor("orange", false));
 
             menu = new ContextMenuStrip();
             // 中文字体用微软雅黑 UI 10pt：比默认 9pt 大一点、笔画更清楚（配合 DPI 感知清单，文字按原生物理像素走 ClearType）
@@ -204,7 +201,10 @@ namespace DS5Haptics
             ApplyTheme();
 
             notify = new NotifyIcon();
-            notify.Icon = iconGray;
+            bool lightTray = IsLightTaskbar();
+            trayIconKey = "gray|-1|" + (lightTray ? "1" : "0");
+            trayIcon = MakeBatteryIcon("gray", -1, lightTray);
+            notify.Icon = trayIcon;
             notify.Text = "DS5 触觉 · 启动中";
             notify.ContextMenuStrip = menu;
             notify.Visible = true;
@@ -219,6 +219,8 @@ namespace DS5Haptics
             battery.Start();
             light = new LightKeeper(battery);
             light.Start();
+            deviceNotify = new DeviceNotifyForm();
+            deviceNotify.DeviceChanged += delegate { Log.Info("USB 插拔通知 -> 立即重写灯条"); LightControl.InvalidateTargetProbe(); light.Kick(); };
             ApplyHapticMode(false);
             lastTick = DateTime.MinValue;
             OnTick();
@@ -260,15 +262,15 @@ namespace DS5Haptics
             busyRefreshing = true;
             try
             {
-                string key; Icon icon; string status; string tip; string batteryText; string connectionText;
-                ComputeState(out key, out icon, out status, out tip, out batteryText, out connectionText);
+                string key; string tone; string status; string tip; string batteryText; string connectionText;
+                ComputeState(out key, out tone, out status, out tip, out batteryText, out connectionText);
 
                 // 只在值真的变了才改控件：改文字/图标会让整条主菜单重新布局，
                 // 已弹出的子菜单跟着被挪位重画（就是之前连接手柄后子菜单定时闪一下的原因）。
-                if (!ReferenceEquals(notify.Icon, icon)) notify.Icon = icon;
+                UpdateTrayIcon(tone, battery.Capacity, IsLightTaskbar());
                 string tipText = tip.Length > 63 ? tip.Substring(0, 63) : tip;
                 if (notify.Text != tipText) notify.Text = tipText;
-                Bitmap dot = DotFor(icon);
+                Bitmap dot = DotFor(tone);
                 if (!ReferenceEquals(miStatus.Image, dot)) miStatus.Image = dot;
                 if (miStatus.Text != status) miStatus.Text = status;
                 if (miBattery.Text != batteryText) miBattery.Text = batteryText;
@@ -282,15 +284,18 @@ namespace DS5Haptics
                 if (key != lastKey)
                 {
                     Log.Info("状态 -> [" + key + "] " + status + " · " + connectionText);
-                    if ((key == "ready" || key == "ready_wired") && lastKey.Length > 0)
+                    if (key == "ready" || key == "ready_wired")
                     {
-                        bool adaptive = Config.Current.HapticMode == HapticModes.Adaptive;
-                        if (key == "ready_wired")
-                            Balloon("有线模式已就绪", "手柄已通过 USB 有线连接，原生触觉直接可用。双击图标可自检。", ToolTipIcon.Info, false);
-                        else if (adaptive)
-                            Balloon("适配震动已就绪", "手柄已通过蓝牙连上，适配模式已开启：游戏声音会转成震动。", ToolTipIcon.Info, false);
-                        else
-                            Balloon("蓝牙模式已就绪", "手柄已通过蓝牙连上，进游戏直接玩。双击图标可自检。", ToolTipIcon.Info, false);
+                        if (lastKey.Length > 0)
+                        {
+                            bool adaptive = Config.Current.HapticMode == HapticModes.Adaptive;
+                            if (key == "ready_wired")
+                                Balloon("有线模式已就绪", "手柄已通过 USB 有线连接，原生触觉直接可用。双击图标可自检。", ToolTipIcon.Info, false);
+                            else if (adaptive)
+                                Balloon("适配震动已就绪", "手柄已通过蓝牙连上，适配模式已开启：游戏声音会转成震动。", ToolTipIcon.Info, false);
+                            else
+                                Balloon("蓝牙模式已就绪", "手柄已通过蓝牙连上，进游戏直接玩。双击图标可自检。", ToolTipIcon.Info, false);
+                        }
                     }
                     lastKey = key;
                 }
@@ -305,9 +310,9 @@ namespace DS5Haptics
             }
         }
 
-        private void ComputeState(out string key, out Icon icon, out string status, out string tip, out string batteryText, out string connectionText)
+        private void ComputeState(out string key, out string tone, out string status, out string tip, out string batteryText, out string connectionText)
         {
-            key = "unknown"; icon = iconGray; status = "启动中"; tip = "原生触觉 · 启动中";
+            key = "unknown"; tone = "gray"; status = "启动中"; tip = "原生触觉 · 启动中";
             batteryText = "电量：手柄未连接";
             connectionText = "连接模式：未连接";
 
@@ -331,7 +336,7 @@ namespace DS5Haptics
             // 真实 USB 有线优先：不依赖 vDS，插线也能直接原生触觉
             if (wired != null)
             {
-                key = "ready_wired"; icon = iconGreen;
+                key = "ready_wired"; tone = "green";
                 status = word;
                 connectionText = "连接模式：有线";
                 int cap = battery.Capacity;
@@ -351,7 +356,7 @@ namespace DS5Haptics
 
             if (!Vds.IsInstalled)
             {
-                key = "noinstall"; icon = iconOrange;
+                key = "noinstall"; tone = "orange";
                 status = "缺少 vDS 组件";
                 tip = "原生触觉 · 缺少组件";
                 return;
@@ -360,14 +365,14 @@ namespace DS5Haptics
             string svc = Vds.ServiceStatus();
             if (svc == "NotInstalled")
             {
-                key = "nosvc"; icon = iconOrange;
+                key = "nosvc"; tone = "orange";
                 status = "vDS 未安装";
                 tip = "原生触觉 · 未安装";
                 return;
             }
             if (svc == "Stopped" || svc == "Unknown")
             {
-                key = "svcstopped"; icon = iconOrange;
+                key = "svcstopped"; tone = "orange";
                 status = "vDS 服务未运行";
                 tip = "原生触觉 · 服务未运行";
                 return;
@@ -378,7 +383,7 @@ namespace DS5Haptics
             {
                 int cap = battery.Capacity;
                 string sw = battery.StatusWord();
-                key = "ready"; icon = iconGreen;
+                key = "ready"; tone = "green";
                 status = word;
                 connectionText = "连接模式：蓝牙";
                 if (cap >= 0)
@@ -416,7 +421,7 @@ namespace DS5Haptics
             if (!pipeOk)
             {
                 // 普通权限连不上 vdsd 控制管道：注册信息已由 vDS 持久化，直接显示待机即可
-                key = "waiting"; icon = iconBlue;
+                key = "waiting"; tone = "blue";
                 status = "待机";
                 tip = "原生触觉 · 待机";
                 return;
@@ -424,7 +429,7 @@ namespace DS5Haptics
 
             if (addr == null)
             {
-                key = "notarget"; icon = iconGray;
+                key = "notarget"; tone = "gray";
                 status = "等待手柄";
                 tip = "原生触觉 · 等待手柄";
                 return;
@@ -437,14 +442,14 @@ namespace DS5Haptics
 
             if (anyOnline)
             {
-                key = "connecting"; icon = iconBlue;
+                key = "connecting"; tone = "blue";
                 status = "连接中…";
                 connectionText = "连接模式：蓝牙";
                 tip = "原生触觉 · 连接中";
             }
             else
             {
-                key = "waiting"; icon = iconBlue;
+                key = "waiting"; tone = "blue";
                 status = "待机";
                 tip = "原生触觉 · 待机";
             }
@@ -702,15 +707,50 @@ namespace DS5Haptics
             return bmp;
         }
 
-        private Bitmap DotFor(Icon icon)
+        private Bitmap DotFor(string tone)
         {
-            if (ReferenceEquals(icon, iconGreen)) return dotGreen;
-            if (ReferenceEquals(icon, iconBlue)) return dotBlue;
-            if (ReferenceEquals(icon, iconOrange)) return dotOrange;
+            if (tone == "green") return dotGreen;
+            if (tone == "blue") return dotBlue;
+            if (tone == "orange") return dotOrange;
             return dotGray;
         }
 
-        private static Icon MakeIcon(Color c)
+        private void UpdateTrayIcon(string tone, int cap, bool lightTaskbar)
+        {
+            int shown = cap >= 0 ? Math.Min(100, cap) : -1;
+            string k = tone + "|" + shown + "|" + (lightTaskbar ? "1" : "0");
+            if (trayIcon != null && k == trayIconKey) return;
+            Icon next = MakeBatteryIcon(tone, shown, lightTaskbar);
+            Icon old = trayIcon;
+            notify.Icon = next;
+            trayIcon = next;
+            trayIconKey = k;
+            if (old != null) { try { old.Dispose(); } catch { } }
+        }
+
+        private static bool IsLightTaskbar()
+        {
+            try
+            {
+                object v = Microsoft.Win32.Registry.GetValue(
+                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                    "SystemUsesLightTheme", 0);
+                return v != null && Convert.ToInt32(v) != 0;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>Apple 系统色：浅色/深色任务栏各一套，保证对比度。</summary>
+        private static Color ToneColor(string tone, bool light)
+        {
+            if (tone == "green") return light ? Color.FromArgb(40, 205, 65) : Color.FromArgb(48, 209, 88);
+            if (tone == "blue") return light ? Color.FromArgb(0, 122, 255) : Color.FromArgb(10, 132, 255);
+            if (tone == "orange") return light ? Color.FromArgb(255, 149, 0) : Color.FromArgb(255, 159, 10);
+            return light ? Color.FromArgb(142, 142, 147) : Color.FromArgb(152, 152, 157);
+        }
+
+        /// <summary>苹果风托盘图标：透明底，无边框；前面彩色状态点，后面大号电量数字。</summary>
+        private static Icon MakeBatteryIcon(string tone, int cap, bool lightTaskbar)
         {
             using (Bitmap bmp = new Bitmap(32, 32))
             {
@@ -718,19 +758,17 @@ namespace DS5Haptics
                 {
                     g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                     g.Clear(Color.Transparent);
-                    using (SolidBrush dark = new SolidBrush(Color.FromArgb(30, 34, 42)))
-                        g.FillEllipse(dark, 1, 1, 30, 30);
-                    using (SolidBrush b = new SolidBrush(c))
-                        g.FillEllipse(b, 4, 4, 24, 24);
-                    using (Pen p = new Pen(Color.FromArgb(235, 245, 255), 2.4f))
-                    {
-                        p.StartCap = System.Drawing.Drawing2D.LineCap.Round;
-                        p.EndCap = System.Drawing.Drawing2D.LineCap.Round;
-                        // 音圈/波形示意：三道弧
-                        g.DrawArc(p, 9, 13, 8, 8, -60, 120);
-                        g.DrawArc(p, 11, 9, 15, 16, -55, 110);
-                        g.DrawArc(p, 14, 5, 22, 24, -50, 100);
-                    }
+
+                    // 前：连接状态圆点（更大、贴近最左）
+                    using (SolidBrush db = new SolidBrush(ToneColor(tone, lightTaskbar)))
+                        g.FillEllipse(db, 0f, 12.3f, 7.4f, 7.4f);
+
+                    // 后：电量数字，留出呼吸感；浅色任务栏用黑字，深色任务栏用白字
+                    string text = cap >= 0 ? cap.ToString() : "--";
+                    Color textColor = cap >= 0
+                        ? (lightTaskbar ? Color.FromArgb(28, 28, 30) : Color.FromArgb(245, 245, 247))
+                        : (lightTaskbar ? Color.FromArgb(110, 110, 115) : Color.FromArgb(165, 165, 170));
+                    DrawTrayDigits(g, text, textColor, new RectangleF(10.8f, 1.0f, 21.2f, 30.0f));
                 }
                 IntPtr h = bmp.GetHicon();
                 try { return (Icon)Icon.FromHandle(h).Clone(); }
@@ -738,10 +776,98 @@ namespace DS5Haptics
             }
         }
 
+        /// <summary>用矢量路径把数字放大到目标区域（圆头粗体，接近苹果 SF Rounded 的圆润感）。</summary>
+        private static void DrawTrayDigits(Graphics g, string text, Color color, RectangleF area)
+        {
+            string[] families = { "Arial Rounded MT Bold", "Segoe UI" };
+            for (int i = 0; i < families.Length; i++)
+            {
+                try
+                {
+                    using (FontFamily ff = new FontFamily(families[i]))
+                    using (System.Drawing.Drawing2D.GraphicsPath path = new System.Drawing.Drawing2D.GraphicsPath())
+                    using (System.Drawing.Drawing2D.Matrix m = new System.Drawing.Drawing2D.Matrix())
+                    {
+                        int style = i == 0 ? (int)FontStyle.Regular : (int)FontStyle.Bold;
+                        path.AddString(text, ff, style, 100f, new PointF(0f, 0f), StringFormat.GenericTypographic);
+                        RectangleF b = path.GetBounds();
+                        if (b.Width <= 0f || b.Height <= 0f) return;
+                        float sx = area.Width / b.Width;
+                        float sy = Math.Min(area.Height / b.Height, sx * 1.2f);
+                        float w = b.Width * sx, h = b.Height * sy;
+                        float x = area.X + (area.Width - w) / 2f;
+                        float y = area.Y + (area.Height - h) / 2f;
+                        m.Translate(x - b.X * sx, y - b.Y * sy);
+                        m.Scale(sx, sy);
+                        path.Transform(m);
+                        using (SolidBrush br = new SolidBrush(color)) g.FillPath(br, path);
+                        return;
+                    }
+                }
+                catch { }
+            }
+        }
+
+        /// <summary>隐藏窗口：接收 Windows 的 USB/HID 插拔通知，用来第一时间切换灯条目标并覆盖插线瞬间的红灯。</summary>
+        private sealed class DeviceNotifyForm : Form
+        {
+            public event Action DeviceChanged;
+            private IntPtr notifyHandle = IntPtr.Zero;
+
+            public DeviceNotifyForm()
+            {
+                ShowInTaskbar = false;
+                FormBorderStyle = FormBorderStyle.None;
+                StartPosition = FormStartPosition.Manual;
+                Location = new Point(-32000, -32000);
+                Width = 1;
+                Height = 1;
+                IntPtr h = Handle; // 不显示窗口，但必须创建句柄才能收设备通知
+                try
+                {
+                    Guid hidGuid;
+                    Native.HidD_GetHidGuid(out hidGuid);
+                    Native.DEV_BROADCAST_DEVICEINTERFACE filter = new Native.DEV_BROADCAST_DEVICEINTERFACE();
+                    filter.dbcc_size = Marshal.SizeOf(typeof(Native.DEV_BROADCAST_DEVICEINTERFACE));
+                    filter.dbcc_devicetype = Native.DBT_DEVTYP_DEVICEINTERFACE;
+                    filter.dbcc_classguid = hidGuid;
+                    filter.dbcc_name = null;
+                    notifyHandle = Native.RegisterDeviceNotificationW(h, ref filter, 0);
+                    if (notifyHandle == IntPtr.Zero) Log.Info("USB 设备通知注册失败 " + Marshal.GetLastWin32Error());
+                }
+                catch { }
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == Native.WM_DEVICECHANGE)
+                {
+                    long evt = m.WParam.ToInt64();
+                    if (evt == Native.DBT_DEVICEARRIVAL || evt == Native.DBT_DEVICEREMOVECOMPLETE)
+                    {
+                        Action handler = DeviceChanged;
+                        if (handler != null) { try { handler(); } catch { } }
+                    }
+                }
+                base.WndProc(ref m);
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (notifyHandle != IntPtr.Zero)
+                {
+                    try { Native.UnregisterDeviceNotification(notifyHandle); } catch { }
+                    notifyHandle = IntPtr.Zero;
+                }
+                base.Dispose(disposing);
+            }
+        }
+
         private void ExitApp()
         {
             try { uiTimer.Stop(); } catch { }
             try { light.Stop(); } catch { }
+            try { deviceNotify.Dispose(); } catch { }
             try { battery.Stop(); } catch { }
             lock (adaptiveGate) { if (adaptive != null) { try { adaptive.Stop(); } catch { } adaptive = null; } }
             try { notify.Visible = false; notify.Dispose(); } catch { }

@@ -143,5 +143,29 @@ namespace DS5Haptics
 
         [DllImport("hid.dll", SetLastError = true)]
         public static extern bool HidD_SetOutputReport(IntPtr HidDeviceObject, byte[] Buffer, int BufferLength);
+
+        // ---------- user32（USB 设备插拔通知） ----------
+        public const int WM_DEVICECHANGE = 0x0219;
+        public const int DBT_DEVICEARRIVAL = 0x8000;
+        public const int DBT_DEVICEREMOVECOMPLETE = 0x8004;
+        public const int DBT_DEVTYP_DEVICEINTERFACE = 0x00000005;
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        public struct DEV_BROADCAST_DEVICEINTERFACE
+        {
+            public int dbcc_size;
+            public int dbcc_devicetype;
+            public int dbcc_reserved;
+            public Guid dbcc_classguid;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 1)]
+            public string dbcc_name;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern IntPtr RegisterDeviceNotificationW(IntPtr hRecipient,
+            ref DEV_BROADCAST_DEVICEINTERFACE notificationFilter, uint flags);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool UnregisterDeviceNotification(IntPtr handle);
     }
 }
