@@ -1,4 +1,4 @@
-PS5 手柄触觉反馈适配插件（DS5Haptics v8.1）
+PS5 手柄触觉反馈适配插件（DS5Haptics v8.2）
 ============================================
 在 Windows 上让 PS5 DualSense 手柄只通过蓝牙也能使用原生触觉和自适应扳机，不用插线。
 支持设备：DualSense（PS5）/ DualSense Edge（未实测）；不支持 PS4 DualShock 4（DS4）和 Xbox 手柄。

@@ -9,19 +9,19 @@ Windows 下让 PS5 DualSense 通过蓝牙使用原生触觉和自适应扳机，
   <img src="docs/screenshots/light_main.png" width="300" alt="浅色主题主菜单">
 </p>
 
-**v8.1** · Windows 10 1903+ / Windows 11 x64 · 支持 DualSense、DualSense Edge（未实测）；不支持 PS4 DualShock 4、Xbox 手柄
+**v8.2** · Windows 10 1903+ / Windows 11 x64 · 支持 DualSense、DualSense Edge（未实测）；不支持 PS4 DualShock 4、Xbox 手柄
 
 ## 功能
 
 - 原生触觉：游戏直接写虚拟 DualSense 的 3/4 声道，默认模式
 - 适配模式：抓取系统默认播放设备混音，提取 30~150Hz 低频冲击转为震动，给没有原生适配的游戏和视频用
 - 低延迟：8 块预缓冲约 85ms；原生触觉短缺口保持，减少游戏音频提交不足时的断断续续
-- 电量显示、连接模式显示（蓝牙 / 有线 / 未连接）、灯条控制与灯效、自适应扳机测试
+- 电量显示（圆润电量托盘图标，整十档）、连接模式显示（蓝牙 / 有线 / 未连接）、灯条控制与灯效、自适应扳机测试
 - 深色/浅色圆角托盘菜单，开机自启
 
 ## 安装
 
-1. 到 [Releases](../../releases) 下载 `DS5Haptics-v8.1-win64.zip`，完整解压（不要在压缩包里直接运行）
+1. 到 [Releases](../../releases) 下载 `DS5Haptics-v8.2-win64.zip`，完整解压（不要在压缩包里直接运行）
 2. 手柄先配对蓝牙：关机时按住 PS 键 + 创建键约 3 秒，在 Windows「设置 → 蓝牙和设备」里配对
 3. 双击 `一键安装.bat`，允许管理员权限，等待脚本完成
 4. 手动重启电脑；重启后按 PS 键连接手柄，托盘显示「原生触觉」即可进游戏

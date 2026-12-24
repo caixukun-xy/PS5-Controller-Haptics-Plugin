@@ -65,7 +65,7 @@ $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 
 Write-Host ''
 Write-Host '  ============================================' -ForegroundColor Cyan
-Write-Host '   DS5Haptics v8.1 一键卸载' -ForegroundColor Cyan
+Write-Host '   DS5Haptics v8.2 一键卸载' -ForegroundColor Cyan
 Write-Host '  ============================================' -ForegroundColor Cyan
 if ($DryRun) { Write-Host '  [DryRun] 仅预览，不会修改系统。' -ForegroundColor Yellow }
 

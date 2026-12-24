@@ -11,7 +11,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$script:Version = '8.1'
+$script:Version = '8.2'
 $script:LogPath = $null
 
 function Test-IsAdmin {
@@ -330,7 +330,7 @@ $exitCode = 0
 try {
     Write-Host ''
     Write-Host '  ============================================' -ForegroundColor Cyan
-    Write-Host '   DS5Haptics v8.1 一键安装' -ForegroundColor Cyan
+    Write-Host '   DS5Haptics v8.2 一键安装' -ForegroundColor Cyan
     Write-Host '   PS5 DualSense 蓝牙原生触觉（无需插线）' -ForegroundColor Cyan
     Write-Host '  ============================================' -ForegroundColor Cyan
     Write-Log ('安装包目录：' + $pkgDir)
